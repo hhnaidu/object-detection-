@@ -5,5 +5,6 @@ fastapi
 python-multipart
 pillow
 python-dotenv
+supabase
 ultralytics
 uvicorn[standard]

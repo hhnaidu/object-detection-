@@ -18,6 +18,7 @@ The current release is an MVP focused on fast end-to-end usability:
 - use a live browser camera mode
 - visualize detections with bounding boxes
 - review object labels, confidence scores, and image-level summary stats
+- save image-upload detections into a Supabase-backed dataset history
 - deploy the full stack publicly with simple cloud hosting
 
 This product is best positioned today as a demo app, developer portfolio project, learning tool, and lightweight internal utility for image-based object detection workflows.
@@ -70,7 +71,7 @@ The current version does not aim to provide:
 - model training or fine-tuning workflows
 - custom dataset management
 - user authentication or role-based access
-- saved projects or persistent inference history
+- full project/workspace management
 - batch image processing
 - uploaded video processing
 - true streaming video inference
@@ -123,6 +124,8 @@ The current version does not aim to provide:
 - structured detection listing
 - summary metrics
 - confidence chart by class
+- Supabase-backed dataset persistence
+- dataset history panel
 - health check endpoint
 - environment-based configuration
 - frontend deployment on Vercel
@@ -170,6 +173,7 @@ The user sees:
 - inference time in milliseconds
 - a class confidence chart
 - a detection table with label, confidence, and bounding box values
+- a recent dataset history when Supabase is configured
 
 ## 10. Functional Requirements
 
@@ -303,6 +307,29 @@ Acceptance criteria:
 - Frontend API base URL is configurable via Vite environment variables.
 - Local development can use a Vite proxy fallback.
 
+### FR-13: Dataset persistence
+
+The system shall support optional persistence of successful image-upload detections to Supabase.
+
+Acceptance criteria:
+
+- When Supabase is configured correctly, successful image uploads are saved automatically.
+- Saved records include detection metadata, image-level summary fields, and created timestamp.
+- Saved records include URLs for the original and annotated image assets.
+- If Supabase is not configured, the main detection flow still works without failing.
+- If Supabase is partially configured but the table is missing, the app returns a readable setup message.
+
+### FR-14: Dataset history
+
+The frontend shall display recent saved detection runs from the dataset store.
+
+Acceptance criteria:
+
+- The app can fetch a recent list of saved runs from the backend.
+- The history panel shows preview image, source type, timestamp, object count, class count, and labels.
+- The history panel includes a manual refresh action.
+- The history panel communicates whether dataset sync is connected, offline, or incompletely configured.
+
 ## 11. API Requirements
 
 ### Endpoint: `GET /health`
@@ -360,6 +387,18 @@ Error behavior:
 - empty file returns HTTP 400
 - unreadable image returns HTTP 400
 
+### Endpoint: `GET /dataset/status`
+
+Purpose:
+
+- report whether dataset sync is configured and available
+
+### Endpoint: `GET /dataset/runs`
+
+Purpose:
+
+- return recent saved detections for the dataset history panel
+
 ## 12. Technical Requirements
 
 ### Frontend
@@ -377,6 +416,7 @@ Error behavior:
 - image parsing: Pillow
 - response image generation: YOLO plotting plus JPEG encoding
 - environment loading: `python-dotenv`
+- dataset persistence: Supabase Storage + Supabase Postgres
 
 ### Deployment
 
@@ -438,7 +478,8 @@ The current MVP is a public web application. In its shipped form, it is intended
 ### Privacy expectations
 
 - Images are processed in memory for inference in the current implementation.
-- The product should avoid storing uploaded media by default unless explicitly required in a future version.
+- When dataset sync is enabled, uploaded images and annotated outputs are persisted to Supabase.
+- The product should document retention and deletion behavior clearly before broader public rollout.
 
 ## 15. Analytics and Observability
 
@@ -454,6 +495,7 @@ The current MVP is a public web application. In its shipped form, it is intended
 - average inference duration
 - failure rate by error category
 - live camera session count
+- dataset save success rate
 - browser support and permission failure rate
 - per-class detection frequency
 
@@ -463,6 +505,7 @@ The current MVP is a public web application. In its shipped form, it is intended
 
 - successful detection completion rate
 - live feed session start rate
+- dataset save rate
 - repeat usage rate
 - average detections per session
 
@@ -528,6 +571,7 @@ Mitigation:
 - annotated preview
 - confidence chart
 - detection table
+- dataset history
 - summary stats
 - environment-based config
 - public deployment
@@ -585,6 +629,7 @@ Mitigation:
 - model: YOLOv8n
 - backend: FastAPI
 - frontend: React + Vite
+- persistence: Supabase
 - deployment: Railway + Vercel
 
 ### Current public deployment

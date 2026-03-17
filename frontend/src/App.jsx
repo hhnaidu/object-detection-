@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
 
 import ConfidenceChart from "./components/ConfidenceChart";
+import DatasetPanel from "./components/DatasetPanel";
 import DetectionTable from "./components/DetectionTable";
 import ImageUploader from "./components/ImageUploader";
 import LiveFeedPanel from "./components/LiveFeedPanel";
@@ -46,9 +47,45 @@ function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [inputMode, setInputMode] = useState("upload");
+  const [dataset, setDataset] = useState({
+    configured: false,
+    available: false,
+    isLoading: true,
+    message: "",
+    runs: [],
+  });
 
   const uniqueClasses = [...new Set(detections.map((detection) => detection.label))];
   const chartData = buildChartData(detections);
+
+  const loadDataset = async () => {
+    setDataset((current) => ({ ...current, isLoading: true }));
+
+    try {
+      const response = await axios.get(`${apiBaseUrl}/dataset/runs`, {
+        params: { limit: 8 },
+      });
+
+      setDataset({
+        configured: response.data.configured || false,
+        available: response.data.available || false,
+        isLoading: false,
+        message: response.data.message || "",
+        runs: response.data.runs || [],
+      });
+    } catch (requestError) {
+      setDataset((current) => ({
+        ...current,
+        available: false,
+        isLoading: false,
+        message: "Unable to load dataset history right now.",
+      }));
+    }
+  };
+
+  useEffect(() => {
+    loadDataset();
+  }, []);
 
   const runDetection = async (
     file,
@@ -56,10 +93,15 @@ function App() {
       sourceLabel = file?.name || "Detection input",
       fileName: uploadFileName = file?.name || "capture.jpg",
       clearOnError = true,
+      sourceType = "upload",
+      persist = true,
     } = {},
   ) => {
     const formData = new FormData();
     formData.append("file", file, uploadFileName);
+    formData.append("source_type", sourceType);
+    formData.append("source_label", sourceLabel);
+    formData.append("persist", String(persist));
 
     setIsLoading(true);
     setError("");
@@ -74,6 +116,20 @@ function App() {
       setInferenceMs(response.data.inference_ms || 0);
       setImageSize(response.data.image_size || null);
       setFileName(sourceLabel);
+
+      if (response.data.dataset) {
+        setDataset((current) => ({
+          ...current,
+          configured: response.data.dataset.configured || false,
+          available: response.data.dataset.available || false,
+          message: response.data.dataset.message || current.message,
+        }));
+      }
+
+      if (response.data.dataset?.saved) {
+        loadDataset();
+      }
+
       return response.data;
     } catch (requestError) {
       const message =
@@ -97,11 +153,17 @@ function App() {
       sourceLabel: file.name,
       fileName: file.name,
       clearOnError: true,
+      sourceType: "upload",
+      persist: true,
     });
   };
 
   const handleLiveFrame = async (frameBlob, options) => {
-    await runDetection(frameBlob, options);
+    await runDetection(frameBlob, {
+      ...options,
+      sourceType: "live",
+      persist: false,
+    });
   };
 
   return (
@@ -200,6 +262,10 @@ function App() {
           </div>
           <DetectionTable detections={detections} />
         </div>
+      </section>
+
+      <section className="dataset-section">
+        <DatasetPanel dataset={dataset} onRefresh={loadDataset} />
       </section>
     </main>
   );

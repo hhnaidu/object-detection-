@@ -17,10 +17,15 @@ An end-to-end object detection app with a FastAPI backend powered by YOLOv8 and 
         ├── App.jsx
         ├── components
         │   ├── ConfidenceChart.jsx
+        │   ├── DatasetPanel.jsx
         │   ├── DetectionTable.jsx
         │   ├── ImageUploader.jsx
+        │   ├── LiveFeedPanel.jsx
         │   └── StatsBar.jsx
         └── styles.css
+├── docs
+│   ├── PRD.md
+│   └── supabase_dataset.sql
 ```
 
 ## Backend
@@ -41,12 +46,19 @@ Backend configuration lives in `backend/.env`:
 ```bash
 YOLO_MODEL_PATH=yolov8n.pt
 ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_ANON_KEY=
+SUPABASE_DATASET_BUCKET=detection-assets
+SUPABASE_DATASET_TABLE=detection_runs
 ```
 
 The API exposes:
 
 - `GET /health` for a simple readiness check
 - `POST /detect` for image upload, detection metadata, annotated image output, and inference timing
+- `GET /dataset/status` for dataset connectivity information
+- `GET /dataset/runs` for recent saved detections
 
 ## Frontend
 
@@ -59,6 +71,20 @@ corepack pnpm dev
 
 Set `VITE_API_URL` in `frontend/.env.local` for local development or `frontend/.env.production` for deployed builds.
 If you leave it unset during local dev, Vite proxies `/api` to `http://localhost:8000` automatically.
+
+## Dataset History with Supabase
+
+The app can persist successful image-upload detections to Supabase and display them in a dataset history panel.
+
+1. Add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to `backend/.env`
+2. Run [docs/supabase_dataset.sql](/home/harsh/hardhik/docs/supabase_dataset.sql) in the Supabase SQL editor
+3. Restart the backend
+
+Notes:
+
+- The backend creates the `detection-assets` storage bucket automatically on first save
+- Image uploads are saved automatically when Supabase is configured
+- Live camera frames are not auto-saved by default, which keeps the dataset from growing too quickly
 
 ## Deployment
 
