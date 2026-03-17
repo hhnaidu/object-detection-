@@ -5,7 +5,7 @@
 - Product name: COCO Vision Dashboard
 - Version: 1.0 MVP
 - Status: Live and deployed
-- Date: March 17, 2026
+- Date: March 18, 2026
 - Owner: Harsh Naidu
 
 ## 1. Executive Summary
@@ -61,6 +61,7 @@ In the longer term, the product can become a foundation for:
 - A user can complete a full image upload detection flow without setup beyond opening the site.
 - A user can enable camera access and receive sequential live detections in-browser.
 - The system returns annotated image output and structured detections for successful inferences.
+- Successful image uploads are optionally persisted into a dataset history when Supabase is configured.
 - The frontend remains responsive during inference.
 - The deployed application is reachable via public frontend and backend URLs.
 
@@ -173,6 +174,7 @@ The user sees:
 - inference time in milliseconds
 - a class confidence chart
 - a detection table with label, confidence, and bounding box values
+- a dataset save status for image-upload detections
 - a recent dataset history when Supabase is configured
 
 ## 10. Functional Requirements
@@ -234,6 +236,7 @@ Acceptance criteria:
 - The API returns an annotated image encoded as base64 JPEG.
 - The API returns inference time in milliseconds.
 - The API returns original image width and height.
+- The API returns dataset persistence status information for the current request.
 
 ### FR-6: Preview panel
 
@@ -294,7 +297,7 @@ The backend shall expose a lightweight health endpoint.
 Acceptance criteria:
 
 - `GET /health` returns a success payload when the API and model are loaded.
-- The payload includes status, model name, and class count.
+- The payload includes status, model name, class count, and whether dataset sync is configured.
 
 ### FR-12: Configuration and deployment
 
@@ -316,6 +319,7 @@ Acceptance criteria:
 - When Supabase is configured correctly, successful image uploads are saved automatically.
 - Saved records include detection metadata, image-level summary fields, and created timestamp.
 - Saved records include URLs for the original and annotated image assets.
+- Live camera frames are not auto-saved by default.
 - If Supabase is not configured, the main detection flow still works without failing.
 - If Supabase is partially configured but the table is missing, the app returns a readable setup message.
 
@@ -345,7 +349,8 @@ Expected response:
 {
   "status": "ok",
   "model": "yolov8n",
-  "classes": 80
+  "classes": 80,
+  "dataset_configured": true
 }
 ```
 
@@ -360,6 +365,9 @@ Request:
 - method: `POST`
 - content type: `multipart/form-data`
 - form field: `file`
+- optional form field: `source_type`
+- optional form field: `source_label`
+- optional form field: `persist`
 
 Successful response shape:
 
@@ -377,6 +385,14 @@ Successful response shape:
   "image_size": {
     "width": 1280,
     "height": 720
+  },
+  "dataset": {
+    "configured": true,
+    "available": true,
+    "bucket": "detection-assets",
+    "table": "detection_runs",
+    "message": "Detection saved to dataset.",
+    "saved": true
   }
 }
 ```
@@ -393,11 +409,52 @@ Purpose:
 
 - report whether dataset sync is configured and available
 
+Expected response:
+
+```json
+{
+  "configured": true,
+  "available": true,
+  "bucket": "detection-assets",
+  "table": "detection_runs",
+  "message": "Dataset sync is active."
+}
+```
+
 ### Endpoint: `GET /dataset/runs`
 
 Purpose:
 
 - return recent saved detections for the dataset history panel
+
+Expected response:
+
+```json
+{
+  "configured": true,
+  "available": true,
+  "bucket": "detection-assets",
+  "table": "detection_runs",
+  "message": "Dataset sync is active.",
+  "runs": [
+    {
+      "id": "6f0a2b25-22ac-4188-9fbc-152c3b154b80",
+      "source_type": "upload",
+      "source_label": "Detection input",
+      "file_name": "bus.jpg",
+      "object_count": 6,
+      "unique_class_count": 3,
+      "labels": ["bus", "person", "stop sign"],
+      "inference_ms": 192.3,
+      "image_width": 810,
+      "image_height": 1080,
+      "original_image_url": "<public-url>",
+      "annotated_image_url": "<public-url>",
+      "created_at": "2026-03-17T19:11:01.044733+00:00"
+    }
+  ]
+}
+```
 
 ## 12. Technical Requirements
 
@@ -465,15 +522,17 @@ The current MVP is a public web application. In its shipped form, it is intended
 - The frontend is publicly reachable.
 - The backend is publicly reachable.
 - The detection endpoint does not require authentication.
+- Dataset image assets are publicly accessible by URL in the current bucket configuration.
 - CORS restrictions alone are not sufficient to prevent direct API access.
 
 ### Minimum hardening requirements for the next release
 
-1. Restrict `ALLOWED_ORIGINS` to the production frontend domain.
-2. Add backend authentication or API key validation.
-3. Add rate limiting to the detection endpoint.
+1. Add backend authentication or API key validation.
+2. Add rate limiting to the detection endpoint.
+3. Replace any publishable backend Supabase key usage with a proper server-side secret or legacy service-role key.
 4. Add request logging and abuse monitoring.
 5. Define an image retention policy and document whether payloads are persisted.
+6. Decide whether dataset assets should remain public or move behind signed URLs.
 
 ### Privacy expectations
 
@@ -571,6 +630,7 @@ Mitigation:
 - annotated preview
 - confidence chart
 - detection table
+- dataset persistence for image uploads
 - dataset history
 - summary stats
 - environment-based config
@@ -612,6 +672,8 @@ Mitigation:
 - A user can inspect detection details in a table.
 - A user can start and stop the live camera flow.
 - Live camera detection runs sequentially without overlapping frame requests.
+- Successful image uploads can be saved to the dataset when Supabase is configured.
+- The dataset history panel can load recent saved detections.
 - The app surfaces clear errors for invalid files and unavailable camera access.
 
 ## 20. Open Questions
@@ -635,7 +697,7 @@ Mitigation:
 ### Current public deployment
 
 - frontend: `https://frontend-lyart-five-84.vercel.app`
-- backend: `https://coco-object-detection-dashboard-production.up.railway.app`
+- backend: `https://coco-object-detection-dashboard-production-3f36.up.railway.app`
 
 ### Current environment variables
 
@@ -643,6 +705,12 @@ Backend:
 
 - `YOLO_MODEL_PATH`
 - `ALLOWED_ORIGINS`
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `SUPABASE_SECRET_KEY`
+- `SUPABASE_ANON_KEY`
+- `SUPABASE_DATASET_BUCKET`
+- `SUPABASE_DATASET_TABLE`
 
 Frontend:
 
